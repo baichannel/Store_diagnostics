@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>专家跟进质量分析</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script src="output/data.js"></script>
+<style>
+:root {
+  --bg:#0f1117; --surface:#1a1d27; --surface2:#22263a; --border:#2d3148;
+  --text:#e8eaf0; --muted:#8b92b5; --accent:#5b7fff;
+  --green:#3ecf8e; --yellow:#f5a623; --red:#f0506e; --purple:#a78bfa;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC",sans-serif;font-size:14px}
+
+.header{padding:16px 28px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.header h1{font-size:16px;font-weight:700}
+.header .meta{color:var(--muted);font-size:12px;margin-top:3px}
+.header-right{display:flex;gap:8px;align-items:center}
+.resigned-badge{background:rgba(240,80,110,.12);color:var(--red);border-radius:4px;padding:2px 8px;font-size:11px}
+
+.tabs{display:flex;padding:0 28px;background:var(--surface);border-bottom:1px solid var(--border)}
+.tab{padding:10px 16px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:.15s;font-size:13px;user-select:none}
+.tab.active{color:var(--accent);border-color:var(--accent)}
+
+.main{padding:20px 28px;max-width:1440px}
+.panel{display:none}.panel.active{display:block}
+
+/* KPI Cards */
+.kpi-row{display:flex;gap:12px;margin-bottom:16px}
+.kpi{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.kpi-val{font-size:26px;font-weight:700;margin-bottom:2px}
+.kpi-lbl{font-size:11px;color:var(--muted);letter-spacing:.3px}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:4px}
+
+/* Card */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+.card-title{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.7px;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.row{display:flex;gap:14px;flex-wrap:wrap}.col{flex:1;min-width:260px}
+
+/* Table */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:6px 10px;color:var(--muted);font-size:11px;font-weight:600;border-bottom:1px solid var(--border);white-space:nowrap;letter-spacing:.3px;text-transform:uppercase;cursor:pointer;user-select:none}
+th:hover{color:var(--text)}
+th.sort-asc::after{content:" ↑"}
+th.sort-desc::after{content:" ↓"}
+td{padding:9px 10px;border-bottom:1px solid var(--border);font-size:13px;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr.clickable:hover td{background:rgba(91,127,255,.05);cursor:pointer}
+
+/* Rate helpers */
+.r-g{color:var(--green);font-weight:600}
+.r-y{color:var(--yellow);font-weight:600}
+.r-r{color:var(--red);font-weight:600}
+.r-m{color:var(--muted)}
+.pill{display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600}
+.pill-g{background:rgba(62,207,142,.12);color:var(--green)}
+.pill-y{background:rgba(245,166,35,.12);color:var(--yellow)}
+.pill-r{background:rgba(240,80,110,.12);color:var(--red)}
+.pill-b{background:rgba(91,127,255,.12);color:var(--accent)}
+.pill-m{background:rgba(139,146,181,.08);color:var(--muted)}
+
+/* Charts */
+.chart{width:100%}
+.h360{height:360px}.h300{height:300px}.h260{height:260px}.h220{height:220px}
+
+/* Heatmap */
+.heatmap-wrap{overflow-x:auto}
+.heatmap{border-collapse:collapse;min-width:100%}
+.heatmap th{padding:6px 12px;font-size:11px;color:var(--muted);text-align:center;font-weight:600;white-space:nowrap;letter-spacing:.3px;border-bottom:1px solid var(--border)}
+.heatmap th.row-hdr{text-align:left;min-width:80px}
+.heatmap td{padding:7px 12px;text-align:center;font-size:12px;font-weight:600;min-width:80px;border:1px solid rgba(45,49,72,.4)}
+.heatmap td.name-cell{text-align:left;color:var(--text);font-weight:600;background:var(--surface);white-space:nowrap}
+.hm-null{color:var(--muted);font-weight:400;font-size:11px}
+
+/* Dim selector */
+.dim-selector{display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.dim-btn{padding:4px 12px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:12px;transition:.15s}
+.dim-btn:hover{border-color:var(--accent);color:var(--text)}
+.dim-btn.active{border-color:var(--accent);background:rgba(91,127,255,.15);color:var(--accent)}
+
+/* Comparison tab */
+.compare-selectors{display:flex;gap:12px;margin-bottom:16px;align-items:flex-end;flex-wrap:wrap}
+.compare-selectors select{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:6px;font-size:13px;outline:none}
+.compare-selectors label{color:var(--muted);font-size:11px;letter-spacing:.3px;display:block;margin-bottom:4px}
+.compare-metric-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)}
+.compare-metric-row:last-child{border-bottom:none}
+.cmp-lbl{width:130px;color:var(--muted);font-size:12px;flex-shrink:0}
+.cmp-bars{flex:1;display:flex;gap:8px;align-items:center}
+.cmp-bar-wrap{flex:1;display:flex;flex-direction:column;gap:3px}
+.cmp-name{font-size:10px;color:var(--muted)}
+.cmp-bar-track{height:8px;background:var(--border);border-radius:4px;overflow:hidden}
+.cmp-bar-fill{height:100%;border-radius:4px;transition:width .3s}
+.cmp-val{width:52px;text-align:right;font-size:12px;font-weight:600;flex-shrink:0}
+.cmp-diff{width:56px;text-align:right;font-size:11px}
+
+/* LLM tab */
+.llm-specialist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.llm-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+.llm-card-name{font-weight:700;font-size:14px;margin-bottom:2px}
+.llm-card-sub{font-size:11px;color:var(--muted);margin-bottom:10px}
+.llm-dim-row{display:flex;align-items:center;gap:6px;padding:4px 0}
+.llm-dim-lbl{width:70px;font-size:12px;color:var(--muted);flex-shrink:0}
+.llm-dim-bar{flex:1;height:7px;background:var(--border);border-radius:4px;overflow:hidden}
+.llm-dim-fill{height:100%;border-radius:4px;background:var(--accent)}
+.llm-dim-val{width:38px;text-align:right;font-size:12px;font-weight:600}
+.issues-list{margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.issue-item{font-size:11px;color:var(--muted);padding:2px 0;line-height:1.5}
+.issue-item::before{content:"⚠ ";color:var(--yellow)}
+.no-llm{color:var(--muted);font-size:12px;font-style:italic}
+
+/* Drawer */
+.drawer{position:fixed;right:0;top:0;height:100vh;width:420px;background:var(--surface);border-left:1px solid var(--border);transform:translateX(100%);transition:transform .25s ease;z-index:200;overflow-y:auto}
+.drawer.open{transform:translateX(0)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:199;display:none}
+.overlay.show{display:block}
+.dh{padding:16px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:var(--surface);z-index:1}
+.dh-title{font-size:15px;font-weight:700}
+.dh-close{cursor:pointer;color:var(--muted);font-size:22px;padding:2px 5px;border-radius:4px}
+.dh-close:hover{background:var(--surface2)}
+.db{padding:18px}
+.sec-lbl{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.7px;text-transform:uppercase;margin:16px 0 7px;padding-bottom:4px;border-bottom:1px solid var(--border)}
+.dr-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(45,49,72,.5)}
+.dr-lbl{color:var(--muted);font-size:12px}
+.dr-val{font-weight:600;font-size:13px}
+
+/* Empty */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:200px;color:var(--muted);gap:8px;font-size:13px}
+.empty code{background:var(--surface2);padding:3px 8px;border-radius:4px;font-family:monospace;color:var(--accent);font-size:12px}
+
+/* resigned indicator */
+.resigned-tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;background:rgba(240,80,110,.1);color:var(--red);margin-left:5px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1 id="store-title">专家跟进质量分析</h1>
+    <div class="meta" id="meta-info">加载中…</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-tab="overview">专家总览</div>
+  <div class="tab" data-tab="compare">对比诊断</div>
+  <div class="tab" data-tab="llm">通话质量</div>
+</div>
+
+<div class="main">
+
+  <!-- ═══════════════════ Tab 1: 专家总览 ═══════════════════ -->
+  <div class="panel active" id="tab-overview">
+
+    <!-- KPI Cards -->
+    <div class="kpi-row" id="kpi-row"></div>
+
+    <!-- Specialist Table -->
+    <div class="card">
+      <div class="card-title">
+        专家总览
+        <span style="color:var(--muted);font-size:10px;font-weight:400;letter-spacing:0">点击行查看详情 · 点击表头排序</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table id="overview-table">
+          <thead>
+            <tr>
+              <th data-sort="name">姓名</th>
+              <th data-sort="total_users">线索数</th>
+              <th data-sort="locked" class="sort-desc">锁单量↓</th>
+              <th data-sort="lock_rate">全口径锁单率</th>
+              <th data-sort="test_drove">试驾量</th>
+              <th data-sort="td_rate">试驾率</th>
+              <th data-sort="td_lock_rate">试驾→锁单率</th>
+              <th data-sort="call_connect_rate">接通率</th>
+              <th data-sort="avg_call_duration">均通话时长</th>
+            </tr>
+          </thead>
+          <tbody id="overview-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Segment Heatmap -->
+    <div class="card">
+      <div class="card-title">
+        分用户类型锁单率热力图
+        <span style="color:var(--muted);font-size:10px;font-weight:400;letter-spacing:0">（颜色=与团队均值对比：绿高红低，格内数字为锁单率%，括号内为样本量）</span>
+      </div>
+      <div class="dim-selector" id="dim-selector"></div>
+      <div class="heatmap-wrap">
+        <table class="heatmap" id="heatmap-table"></table>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════ Tab 2: 对比诊断 ═══════════════════ -->
+  <div class="panel" id="tab-compare">
+    <div class="compare-selectors">
+      <div>
+        <label>专家 A</label>
+        <select id="sel-a"></select>
+      </div>
+      <div>
+        <label>专家 B</label>
+        <select id="sel-b"></select>
+      </div>
+      <button onclick="renderCompare()" style="padding:6px 16px;background:var(--accent);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px">对比</button>
+    </div>
+
+    <div class="row">
+      <div class="col card">
+        <div class="card-title">漏斗转化对比</div>
+        <div class="chart h300" id="chart-funnel-cmp"></div>
+      </div>
+      <div class="col card">
+        <div class="card-title">行为指标对比</div>
+        <div id="cmp-behavior-rows"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">分用户类型锁单率对比</div>
+      <div class="dim-selector" id="cmp-dim-selector"></div>
+      <div class="chart h300" id="chart-seg-cmp"></div>
+    </div>
+
+    <div class="row" id="cmp-llm-section">
+      <div class="col card">
+        <div class="card-title" id="cmp-llm-a-title">通话质量 A</div>
+        <div id="cmp-llm-a"></div>
+      </div>
+      <div class="col card">
+        <div class="card-title" id="cmp-llm-b-title">通话质量 B</div>
+        <div id="cmp-llm-b"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ Tab 3: 通话质量 ═══════════════════ -->
+  <div class="panel" id="tab-llm">
+    <div class="card">
+      <div class="card-title">团队通话质量对比</div>
+      <div class="chart h300" id="chart-llm-team"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">各专家详细评分</div>
+      <div class="llm-specialist-grid" id="llm-grid"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Drawer -->
+<div class="overlay" id="overlay" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="dh">
+    <span class="dh-title" id="d-name"></span>
+    <span class="dh-close" onclick="closeDrawer()">✕</span>
+  </div>
+  <div class="db" id="d-body"></div>
+</div>
+
+<script>
+// ─────────────────────────────────────────
+// Globals
+// ─────────────────────────────────────────
+let DATA = null;
+let SPECIALISTS = [];
+let TEAM = null;
+let LLM_DIMS = [];
+let ACTIVE_DIM   = null;   // heatmap Tab1
+let ACTIVE_CMP_DIM = null; // segment compare Tab2
+let SORT_COL   = 'locked';
+let SORT_DIR   = -1;       // -1=desc, 1=asc
+let CMP_A = null, CMP_B = null;
+
+const CHARTS = {};
+const $ = id => document.getElementById(id);
+const nn = (v, suf='') => (v == null || v === undefined) ? '—' : v + suf;
+const pct = v => nn(v, '%');
+
+function rateColor(v, team) {
+  if (v == null || team == null) return '';
+  const ratio = v / (team || 1);
+  return ratio >= 1.1 ? 'r-g' : ratio >= 0.85 ? '' : 'r-r';
+}
+
+function heatColor(v, teamVal) {
+  if (v == null || teamVal == null || teamVal === 0) return 'background:transparent;color:var(--muted)';
+  const ratio = v / teamVal;
+  if (ratio >= 1.3) return 'background:rgba(62,207,142,.35);color:#fff';
+  if (ratio >= 1.1) return 'background:rgba(62,207,142,.18);color:var(--green)';
+  if (ratio >= 0.9) return 'background:rgba(91,127,255,.1);color:var(--text)';
+  if (ratio >= 0.7) return 'background:rgba(240,80,110,.15);color:var(--red)';
+  return 'background:rgba(240,80,110,.30);color:#fff';
+}
+
+// ─────────────────────────────────────────
+// Chart helpers
+// ─────────────────────────────────────────
+const T = {
+  bg: 'transparent',
+  tooltip: { backgroundColor:'#1a1d27', borderColor:'#2d3148', textStyle:{color:'#e8eaf0'} },
+  axisLabel: { color:'#8b92b5', fontSize:11 },
+  splitLine: { lineStyle:{ color:'#2d3148' } },
+  axisLine:  { lineStyle:{ color:'#2d3148' } },
+};
+
+function getChart(id) {
+  if (!CHARTS[id]) CHARTS[id] = echarts.init($(id));
+  return CHARTS[id];
+}
+
+window.addEventListener('resize', () => Object.values(CHARTS).forEach(c => c && c.resize()));
+
+function baseBar(names, yName='%') {
+  return {
+    backgroundColor: 'transparent',
+    tooltip: { ...T.tooltip, trigger:'axis' },
+    grid: { left:50, right:20, top:24, bottom:60 },
+    xAxis: { type:'category', data:names, axisLabel:{...T.axisLabel, rotate:30}, axisLine:T.axisLine },
+    yAxis: { type:'value', name:yName, axisLabel:T.axisLabel, splitLine:T.splitLine },
+  };
+}
+
+// ─────────────────────────────────────────
+// Tabs
+// ─────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    const name = t.dataset.tab;
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    $(`tab-${name}`).classList.add('active');
+    if (name === 'compare') setTimeout(renderCompare, 80);
+    if (name === 'llm') setTimeout(renderLLMTab, 80);
+    setTimeout(() => Object.values(CHARTS).forEach(c => c && c.resize()), 100);
+  });
+});
+
+// ─────────────────────────────────────────
+// Entry
+// ─────────────────────────────────────────
+function init() {
+  if (!window.ANALYSIS_DATA) {
+    $('meta-info').textContent = '⚠️ 请先运行 python3 sales_analyzer/analyze.py';
+    return;
+  }
+  DATA = window.ANALYSIS_DATA;
+  SPECIALISTS = DATA.specialists || [];
+  TEAM = DATA.team || {};
+  LLM_DIMS = DATA.llm_dims || [];
+
+  if (SPECIALISTS.length === 0) {
+    $('meta-info').textContent = '⚠️ 无专家数据';
+    return;
+  }
+
+  const ga = (DATA.generated_at || '').slice(0, 16).replace('T', ' ');
+  $('store-title').textContent = (DATA.store_name || '门店') + ' · 专家跟进质量分析';
+  $('meta-info').textContent = `生成于 ${ga} · ${SPECIALISTS.length} 位专家 · 锁单量排序`;
+
+  ACTIVE_DIM     = TEAM.segment_dims?.[0] || '意向等级';
+  ACTIVE_CMP_DIM = ACTIVE_DIM;
+  CMP_A = SPECIALISTS[0]?.id;
+  CMP_B = SPECIALISTS.length > 1 ? SPECIALISTS[1]?.id : SPECIALISTS[0]?.id;
+
+  renderKPIs();
+  renderOverviewTable();
+  renderDimSelector('dim-selector', d => { ACTIVE_DIM = d; renderHeatmap(); });
+  renderHeatmap();
+  buildCompareSelectors();
+  renderDimSelector('cmp-dim-selector', d => { ACTIVE_CMP_DIM = d; renderSegCmpChart(); });
+  renderLLMTab();
+}
+
+// ─────────────────────────────────────────
+// KPIs
+// ─────────────────────────────────────────
+function renderKPIs() {
+  const t = TEAM;
+  $('kpi-row').innerHTML = [
+    { val: t.total_users, lbl: '总线索数', sub: '4月分析范围', color: '' },
+    { val: t.total_test_drove, lbl: '总试驾量', sub: `试驾率 ${pct(t.td_rate)}`, color: 'r-g' },
+    { val: t.total_locked, lbl: '总锁单量', sub: `锁单率 ${pct(t.lock_rate)}`, color: 'r-g' },
+    { val: pct(t.td_lock_rate), lbl: '试驾→锁单率', sub: '试驾后转化', color: '' },
+  ].map(k => `
+    <div class="kpi">
+      <div class="kpi-val ${k.color}">${k.val ?? '—'}</div>
+      <div class="kpi-lbl">${k.lbl}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>
+  `).join('');
+}
+
+// ─────────────────────────────────────────
+// Overview Table
+// ─────────────────────────────────────────
+function sortSpecialists() {
+  return [...SPECIALISTS].sort((a, b) => {
+    let av = SORT_COL === 'name' ? a.name : (a.metrics?.[SORT_COL] ?? -Infinity);
+    let bv = SORT_COL === 'name' ? b.name : (b.metrics?.[SORT_COL] ?? -Infinity);
+    if (typeof av === 'string') return SORT_DIR * av.localeCompare(bv, 'zh');
+    return SORT_DIR * ((bv ?? -Infinity) - (av ?? -Infinity));
+  });
+}
+
+function renderOverviewTable() {
+  const sorted = sortSpecialists();
+  const teamLock = TEAM.lock_rate;
+  const teamTd   = TEAM.td_rate;
+
+  document.querySelectorAll('#overview-table th').forEach(th => {
+    th.classList.remove('sort-asc', 'sort-desc');
+    if (th.dataset.sort === SORT_COL) {
+      th.classList.add(SORT_DIR === -1 ? 'sort-desc' : 'sort-asc');
+    }
+  });
+
+  $('overview-tbody').innerHTML = sorted.map(sp => {
+    const m = sp.metrics || {};
+    const resignedTag = sp.resigned ? '<span class="resigned-tag">离职</span>' : '';
+    return `
+      <tr class="clickable" onclick="openDrawer('${sp.id}')">
+        <td><strong>${sp.name}</strong>${resignedTag}</td>
+        <td>${nn(m.total_users)}</td>
+        <td><strong>${nn(m.locked)}</strong></td>
+        <td class="${rateColor(m.lock_rate, teamLock)}">${pct(m.lock_rate)}</td>
+        <td>${nn(m.test_drove)}</td>
+        <td class="${rateColor(m.td_rate, teamTd)}">${pct(m.td_rate)}</td>
+        <td>${pct(m.td_lock_rate)}</td>
+        <td>${pct(m.call_connect_rate)}</td>
+        <td>${m.avg_call_duration != null ? m.avg_call_duration + 's' : '—'}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Attach sort handlers
+  document.querySelectorAll('#overview-table th').forEach(th => {
+    th.onclick = () => {
+      const col = th.dataset.sort;
+      if (!col) return;
+      if (SORT_COL === col) SORT_DIR *= -1;
+      else { SORT_COL = col; SORT_DIR = -1; }
+      renderOverviewTable();
+    };
+  });
+}
+
+// ─────────────────────────────────────────
+// Dimension Selector
+// ─────────────────────────────────────────
+function renderDimSelector(containerId, onChange) {
+  const dims = TEAM.segment_dims || ['意向等级'];
+  $(containerId).innerHTML = dims.map(d =>
+    `<button class="dim-btn${d === (containerId === 'dim-selector' ? ACTIVE_DIM : ACTIVE_CMP_DIM) ? ' active' : ''}"
+      onclick="(function(el, d){ el.closest('.dim-selector').querySelectorAll('.dim-btn').forEach(b=>b.classList.remove('active')); el.classList.add('active'); })(this, '${d}'); (${onChange.toString()})('${d}')"
+    >${d}</button>`
+  ).join('');
+}
+
+// ─────────────────────────────────────────
+// Heatmap
+// ─────────────────────────────────────────
+function renderHeatmap() {
+  const dim    = ACTIVE_DIM;
+  const sorted = sortSpecialists();
+  const teamSeg = (TEAM.team_segments || {})[dim] || {};
+
+  // Collect all segment values
+  const segKeys = new Set();
+  sorted.forEach(sp => {
+    const segs = (sp.segments || {})[dim] || {};
+    Object.keys(segs).forEach(k => segKeys.add(k));
+  });
+  // Sort: high intent first
+  const orderedKeys = [...segKeys].sort((a, b) => {
+    const order = ['高意向', '中意向', '低意向/其他', '未知'];
+    const ai = order.indexOf(a), bi = order.indexOf(b);
+    if (ai >= 0 && bi >= 0) return ai - bi;
+    if (ai >= 0) return -1;
+    if (bi >= 0) return 1;
+    return a.localeCompare(b, 'zh');
+  });
+
+  let html = '<thead><tr><th class="row-hdr">专家</th>';
+  orderedKeys.forEach(k => {
+    const ts = teamSeg[k];
+    html += `<th style="text-align:center">${k}<br><span style="font-size:10px;font-weight:400;color:var(--muted)">团队均 ${ts ? pct(ts.lock_rate) : '—'}</span></th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  sorted.forEach(sp => {
+    const segs = (sp.segments || {})[dim] || {};
+    const rTag = sp.resigned ? '<span class="resigned-tag">离职</span>' : '';
+    html += `<tr><td class="name-cell">${sp.name}${rTag}</td>`;
+    orderedKeys.forEach(k => {
+      const s  = segs[k];
+      const ts = teamSeg[k];
+      if (!s || s.n === 0) {
+        html += `<td><span class="hm-null">—</span></td>`;
+      } else {
+        const style = heatColor(s.lock_rate, ts?.lock_rate);
+        const locked = s.locked ?? 0;
+        html += `<td style="${style}">${s.lock_rate != null ? s.lock_rate + '%' : '0%'}<br><span style="font-size:10px;font-weight:400;opacity:.8">锁${locked}/${s.n}</span></td>`;
+      }
+    });
+    html += '</tr>';
+  });
+  html += '</tbody>';
+  $('heatmap-table').innerHTML = html;
+}
+
+// ─────────────────────────────────────────
+// Compare Tab
+// ─────────────────────────────────────────
+function buildCompareSelectors() {
+  const opts = SPECIALISTS.map(sp =>
+    `<option value="${sp.id}">${sp.name}${sp.resigned ? ' (离职)' : ''}</option>`
+  ).join('');
+  $('sel-a').innerHTML = opts;
+  $('sel-b').innerHTML = opts;
+  if (SPECIALISTS.length > 1) $('sel-b').selectedIndex = 1;
+}
+
+function renderCompare() {
+  CMP_A = $('sel-a').value;
+  CMP_B = $('sel-b').value;
+  const spA = SPECIALISTS.find(s => s.id === CMP_A);
+  const spB = SPECIALISTS.find(s => s.id === CMP_B);
+  if (!spA || !spB) return;
+
+  renderFunnelCmp(spA, spB);
+  renderBehaviorCmp(spA, spB);
+  renderSegCmpChart();
+  renderLLMCmp(spA, spB);
+}
+
+function renderFunnelCmp(spA, spB) {
+  const mA = spA.metrics || {}, mB = spB.metrics || {};
+  const metrics = [
+    { label: '锁单率%',       kA: mA.lock_rate,      kB: mB.lock_rate },
+    { label: '试驾率%',       kA: mA.td_rate,        kB: mB.td_rate },
+    { label: '试驾→锁单率%',  kA: mA.td_lock_rate,   kB: mB.td_lock_rate },
+  ];
+  const opt = {
+    ...baseBar(metrics.map(m => m.label)),
+    legend: { data:[spA.name, spB.name], textStyle:{color:'#8b92b5'}, bottom:0 },
+    series: [
+      { name:spA.name, type:'bar', data:metrics.map(m => m.kA ?? null), itemStyle:{color:'#5b7fff'}, barMaxWidth:28 },
+      { name:spB.name, type:'bar', data:metrics.map(m => m.kB ?? null), itemStyle:{color:'#3ecf8e'}, barMaxWidth:28 },
+    ],
+  };
+  getChart('chart-funnel-cmp').setOption(opt, true);
+}
+
+function renderBehaviorCmp(spA, spB) {
+  const mA = spA.metrics || {}, mB = spB.metrics || {};
+  const rows = [
+    { lbl: '接通率',        a: mA.call_connect_rate,        b: mB.call_connect_rate,        suf: '%',  max: 100 },
+    { lbl: '均通话时长',    a: mA.avg_call_duration,        b: mB.avg_call_duration,        suf: 's',  max: 300 },
+    { lbl: '人均跟进次',    a: mA.avg_followup_per_ticket,  b: mB.avg_followup_per_ticket,  suf: '次', max: 10 },
+  ];
+
+  const el = $('cmp-behavior-rows');
+  el.innerHTML = rows.map(r => {
+    const maxV = r.max;
+    const wa   = r.a != null ? Math.min(r.a / maxV * 100, 100) : 0;
+    const wb   = r.b != null ? Math.min(r.b / maxV * 100, 100) : 0;
+    const diff = r.a != null && r.b != null ? r.a - r.b : null;
+    const diffClass = diff == null ? '' : (r.inverse ? (diff < 0 ? 'r-g' : 'r-r') : (diff > 0 ? 'r-g' : 'r-r'));
+    const diffStr = diff == null ? '—' : (diff > 0 ? '+' : '') + diff.toFixed(1) + r.suf;
+    const ca = r.inverse ? (r.a < r.b ? '#3ecf8e' : '#f0506e') : (r.a > r.b ? '#3ecf8e' : '#5b7fff');
+    const cb = r.inverse ? (r.b < r.a ? '#3ecf8e' : '#f0506e') : (r.b > r.a ? '#3ecf8e' : '#5b7fff');
+    return `
+      <div class="compare-metric-row">
+        <div class="cmp-lbl">${r.lbl}</div>
+        <div class="cmp-bars">
+          <div class="cmp-bar-wrap">
+            <div class="cmp-name">${spA.name}</div>
+            <div class="cmp-bar-track"><div class="cmp-bar-fill" style="width:${wa}%;background:${ca}"></div></div>
+          </div>
+          <div class="cmp-bar-wrap">
+            <div class="cmp-name">${spB.name}</div>
+            <div class="cmp-bar-track"><div class="cmp-bar-fill" style="width:${wb}%;background:${cb}"></div></div>
+          </div>
+        </div>
+        <div class="cmp-val">${nn(r.a, r.suf)} / ${nn(r.b, r.suf)}</div>
+        <div class="cmp-diff ${diffClass}">${diffStr}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderSegCmpChart() {
+  const dim  = ACTIVE_CMP_DIM;
+  const spA  = SPECIALISTS.find(s => s.id === CMP_A);
+  const spB  = SPECIALISTS.find(s => s.id === CMP_B);
+  if (!spA || !spB) return;
+
+  const segA = (spA.segments || {})[dim] || {};
+  const segB = (spB.segments || {})[dim] || {};
+  const keys = [...new Set([...Object.keys(segA), ...Object.keys(segB)])].sort();
+
+  const opt = {
+    ...baseBar(keys, '锁单率%'),
+    legend: { data:[spA.name, spB.name], textStyle:{color:'#8b92b5'}, bottom:0 },
+    series: [
+      { name:spA.name, type:'bar', data:keys.map(k => segA[k]?.lock_rate ?? null), itemStyle:{color:'#5b7fff'}, barMaxWidth:20 },
+      { name:spB.name, type:'bar', data:keys.map(k => segB[k]?.lock_rate ?? null), itemStyle:{color:'#3ecf8e'}, barMaxWidth:20 },
+    ],
+  };
+  getChart('chart-seg-cmp').setOption(opt, true);
+}
+
+function renderLLMCmp(spA, spB) {
+  $('cmp-llm-a-title').textContent = spA.name + ' · 通话质量';
+  $('cmp-llm-b-title').textContent = spB.name + ' · 通话质量';
+  $('cmp-llm-a').innerHTML = llmDetailHTML(spA);
+  $('cmp-llm-b').innerHTML = llmDetailHTML(spB);
+}
+
+function llmDetailHTML(sp) {
+  const l = sp.llm_scores || {};
+  if (!l.sample_n || l.sample_n === 0) {
+    return '<div class="no-llm">无通话分析数据</div>';
+  }
+  const dims = Object.entries(l.dimensions || {});
+  if (!dims.length) return '<div class="no-llm">无维度数据</div>';
+
+  return `
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px">样本量: ${l.sample_n} 条通话</div>
+    ${dims.map(([k, d]) => {
+      const v = d.pct ?? 0;
+      const clr = v >= 60 ? '#3ecf8e' : v >= 40 ? '#f5a623' : '#f0506e';
+      return `
+        <div class="llm-dim-row">
+          <div class="llm-dim-lbl">${d.label}</div>
+          <div class="llm-dim-bar"><div class="llm-dim-fill" style="width:${v}%;background:${clr}"></div></div>
+          <div class="llm-dim-val" style="color:${clr}">${d.pct != null ? d.pct + '%' : '—'}</div>
+        </div>
+      `;
+    }).join('')}
+    ${l.issues?.length ? `<div class="issues-list">${l.issues.map(i => `<div class="issue-item">${i}</div>`).join('')}</div>` : ''}
+  `;
+}
+
+// ─────────────────────────────────────────
+// LLM Tab
+// ─────────────────────────────────────────
+function renderLLMTab() {
+  const hasLLM = SPECIALISTS.some(sp => (sp.llm_scores?.sample_n || 0) > 0);
+
+  if (!hasLLM) {
+    $('llm-grid').innerHTML = `
+      <div class="empty" style="grid-column:1/-1">
+        <div style="font-size:28px">🎙</div>
+        <div>LLM分析未运行或结果待加载</div>
+        <code>python3 sales_analyzer/analyze.py</code>
+        <div style="font-size:12px;color:var(--muted)">约 ${SPECIALISTS.length * 40} 次API调用，含缓存后更快</div>
+      </div>`;
+    return;
+  }
+
+  // Team comparison bar chart
+  if (LLM_DIMS.length > 0) {
+    const names     = SPECIALISTS.filter(sp => sp.llm_scores?.sample_n > 0).map(sp => sp.name);
+    const spFiltered = SPECIALISTS.filter(sp => sp.llm_scores?.sample_n > 0);
+    const series = LLM_DIMS.map((dim, i) => {
+      const colors = ['#5b7fff', '#3ecf8e', '#f5a623', '#a78bfa', '#f0506e'];
+      return {
+        name: dim.label,
+        type: 'bar',
+        barMaxWidth: 16,
+        data: spFiltered.map(sp => sp.llm_scores?.dimensions?.[dim.key]?.pct ?? null),
+        itemStyle: { color: colors[i % colors.length] },
+      };
+    });
+    const opt = {
+      ...baseBar(names),
+      legend: { data: LLM_DIMS.map(d => d.label), textStyle:{color:'#8b92b5'}, bottom:0 },
+      series,
+    };
+    getChart('chart-llm-team').setOption(opt, true);
+  }
+
+  // Per-specialist cards
+  $('llm-grid').innerHTML = SPECIALISTS.map(sp => {
+    const l = sp.llm_scores || {};
+    const rTag = sp.resigned ? '<span class="resigned-tag">离职</span>' : '';
+    return `
+      <div class="llm-card">
+        <div class="llm-card-name">${sp.name}${rTag}</div>
+        <div class="llm-card-sub">${l.sample_n ? `${l.sample_n}条通话` : '无数据'}</div>
+        ${llmDetailHTML(sp)}
+      </div>
+    `;
+  }).join('');
+}
+
+// ─────────────────────────────────────────
+// Drawer
+// ─────────────────────────────────────────
+function openDrawer(eid) {
+  const sp = SPECIALISTS.find(s => s.id === eid);
+  if (!sp) return;
+
+  const m = sp.metrics || {};
+  const l = sp.llm_scores || {};
+  const rTag = sp.resigned ? '<span class="resigned-tag">离职</span>' : '';
+
+  $('d-name').innerHTML = sp.name + rTag;
+
+  const metricRows = [
+    ['线索数',      m.total_users,           ''],
+    ['锁单量',      m.locked,                ''],
+    ['试驾量',      m.test_drove,            ''],
+    ['锁单率',      pct(m.lock_rate),        ''],
+    ['试驾率',      pct(m.td_rate),          ''],
+    ['全口径锁单率',  pct(m.lock_rate),        ''],
+    ['试驾量',        nn(m.test_drove),         ''],
+    ['试驾率',        pct(m.td_rate),           ''],
+    ['试驾→锁单率',   pct(m.td_lock_rate),      ''],
+    ['接通率',        pct(m.call_connect_rate), ''],
+    ['均通话时长',    m.avg_call_duration != null ? m.avg_call_duration + 's' : '—', ''],
+    ['人均跟进次',    m.avg_followup_per_ticket != null ? m.avg_followup_per_ticket + '次' : '—', ''],
+  ];
+
+  let html = `
+    <div class="sec-lbl">基本信息</div>
+    <div class="dr-row"><span class="dr-lbl">岗位</span><span class="dr-val">${sp.role || '—'}</span></div>
+    <div class="dr-row"><span class="dr-lbl">状态</span><span class="dr-val">${sp.status || '—'}</span></div>
+    ${sp.join_date ? `<div class="dr-row"><span class="dr-lbl">入职日期</span><span class="dr-val">${sp.join_date}</span></div>` : ''}
+    <div class="sec-lbl">转化指标</div>
+    ${metricRows.map(([lbl, val]) => `<div class="dr-row"><span class="dr-lbl">${lbl}</span><span class="dr-val">${nn(val)}</span></div>`).join('')}
+  `;
+
+  // Segment breakdown
+  const dims = Object.keys(sp.segments || {});
+  if (dims.length > 0) {
+    html += `<div class="sec-lbl">用户分层明细</div>`;
+    dims.forEach(dim => {
+      const segs = sp.segments[dim];
+      html += `<div style="font-size:11px;color:var(--muted);margin:6px 0 4px;font-weight:600">${dim}</div>`;
+      html += `<table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr style="color:var(--muted)">
+          <th style="text-align:left;padding:3px 0">分类</th>
+          <th style="text-align:right">线索</th>
+          <th style="text-align:right">锁单</th>
+          <th style="text-align:right">锁单率</th>
+          <th style="text-align:right">试驾率</th>
+        </tr></thead><tbody>`;
+      Object.entries(segs || {}).sort((a,b) => (b[1].locked??0)-(a[1].locked??0)).forEach(([k, s]) => {
+        const lkCls = s.lock_rate != null && TEAM.team_segments?.[dim]?.[k]?.lock_rate != null
+          ? rateColor(s.lock_rate, TEAM.team_segments[dim][k].lock_rate) : '';
+        html += `<tr>
+          <td style="padding:4px 0;color:var(--text)">${k}</td>
+          <td style="text-align:right;color:var(--muted)">${s.n}</td>
+          <td style="text-align:right;font-weight:600">${s.locked ?? 0}</td>
+          <td style="text-align:right" class="${lkCls}">${pct(s.lock_rate)}</td>
+          <td style="text-align:right;color:var(--muted)">${pct(s.td_rate)}</td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+    });
+  }
+
+  // LLM
+  if (l.sample_n > 0) {
+    html += `<div class="sec-lbl">通话质量（LLM · ${l.sample_n}条）</div>`;
+    html += llmDetailHTML(sp);
+  }
+
+  $('d-body').innerHTML = html;
+  $('drawer').classList.add('open');
+  $('overlay').classList.add('show');
+}
+
+function closeDrawer() {
+  $('drawer').classList.remove('open');
+  $('overlay').classList.remove('show');
+}
+
+init();
+</script>
+</body>
+</html>
